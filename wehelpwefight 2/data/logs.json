@@ -1,0 +1,46 @@
+[
+  {
+    "id": "04c4014c-fe48-450c-8500-756157a898d5",
+    "userId": "07a1bccc-fb34-49de-a887-4edade98536c",
+    "date": "2026-06-28T09:28:27.153Z",
+    "symptoms": [
+      {
+        "id": "worst_headache_ever",
+        "durationId": "few_days"
+      },
+      {
+        "id": "headache_with_fever_stiff_neck",
+        "durationId": "few_days"
+      },
+      {
+        "id": "throbbing_headache",
+        "durationId": "few_days"
+      },
+      {
+        "id": "light_sound_sensitivity",
+        "durationId": "few_days"
+      },
+      {
+        "id": "frequent_headaches",
+        "durationId": "few_days"
+      }
+    ],
+    "notes": "",
+    "urgency": "see_doctor_promptly",
+    "reasons": [
+      "Sudden, severe \"worst headache of my life\" is on standard medical warning-sign lists regardless of how long it's been going on.",
+      "Headache with fever and a stiff neck is on standard medical warning-sign lists regardless of how long it's been going on."
+    ],
+    "createdAt": "2026-06-28T09:28:27.153Z"
+  },
+  {
+    "id": "bb90917f-ada4-433d-9618-b260435ef42b",
+    "userId": "07a1bccc-fb34-49de-a887-4edade98536c",
+    "date": "2026-06-28T09:28:57.459Z",
+    "symptoms": [],
+    "notes": "",
+    "urgency": "none",
+    "reasons": [],
+    "createdAt": "2026-06-28T09:28:57.459Z"
+  }
+]

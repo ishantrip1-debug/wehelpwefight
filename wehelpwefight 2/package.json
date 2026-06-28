@@ -1,0 +1,13 @@
+{
+  "name": "we-help-we-fight-we-win",
+  "version": "1.0.0",
+  "description": "A free daily symptom & vitals journal (breast/ovarian health, migraine, diabetes, blood pressure) that flags patterns worth a doctor's visit instead of self-medicating.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {}
+}

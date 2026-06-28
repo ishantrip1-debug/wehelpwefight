@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Doctor visit summary — We help. We fight. We win.</title>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<nav class="nav no-print">
+  <a class="brand" href="/dashboard.html">We help. We fight. We win.</a>
+  <span class="links">
+    <a href="/dashboard.html">Log &amp; History</a>
+    <a href="/summary.html">Doctor summary</a>
+    <a href="/resources.html">Resources</a>
+    <a href="#" id="logout-link">Log out</a>
+  </span>
+</nav>
+
+<div class="container">
+  <div class="disclaimer no-print">
+    This summary is meant to be printed or shown to a doctor — it organizes your symptom check-ins and BP/glucose readings, it does not diagnose anything.
+  </div>
+
+  <div class="card" id="summary-card">
+    <h1 style="margin-top:0">Health Summary</h1>
+    <p id="summary-meta" class="muted"></p>
+    <div id="summary-trend"></div>
+    <h2>Blood pressure &amp; blood glucose readings</h2>
+    <div id="summary-vitals"></div>
+    <h2>Logged entries</h2>
+    <div id="summary-logs"></div>
+  </div>
+
+  <button class="btn no-print" onclick="window.print()">Print / Save as PDF</button>
+</div>
+
+<footer class="no-print">We help. We fight. We win. &middot; Free for everyone, no premium tier &middot; Created by Ishan &middot; Not a substitute for professional medical advice.</footer>
+
+<script src="/app.js"></script>
+<script>
+document.getElementById('logout-link').addEventListener('click', (e) => { e.preventDefault(); logout(); });
+
+async function init() {
+  const data = await api('/api/summary');
+  const meta = await api('/api/symptoms');
+  const SYMPTOMS = meta.symptoms;
+
+  document.getElementById('summary-meta').textContent =
+    `Prepared for ${data.user.name} on ${new Date().toLocaleDateString()} — ${data.logs.length} check-in(s) logged.`;
+
+  const trendEl = document.getElementById('summary-trend');
+  if (data.trend.urgency !== 'none') {
+    trendEl.innerHTML = `
+      <div class="flag-banner ${data.trend.urgency}">
+        <h3>Overall pattern: ${urgencyLabel(data.trend.urgency)}</h3>
+        <ul>${data.trend.reasons.map(r => `<li>${r}</li>`).join('')}</ul>
+      </div>`;
+  }
+
+  const vitalsEl = document.getElementById('summary-vitals');
+  if (!data.vitals || !data.vitals.length) {
+    vitalsEl.innerHTML = '<p class="muted">No BP or glucose readings logged.</p>';
+  } else {
+    vitalsEl.innerHTML = data.vitals.map(r => {
+      const valueText = r.type === 'bp' ? `${r.systolic}/${r.diastolic} mmHg` : `${r.value} mg/dL (${r.context.replace('_', ' ')})`;
+      return `
+        <div class="log-entry">
+          <div class="date">${fmtDate(r.date)} — ${valueText} — ${r.classificationLabel}</div>
+        </div>`;
+    }).join('');
+  }
+
+  const logsEl = document.getElementById('summary-logs');
+  if (!data.logs.length) {
+    logsEl.innerHTML = '<p class="muted">No entries logged yet.</p>';
+    return;
+  }
+  logsEl.innerHTML = data.logs.map(l => {
+    const symptomLabels = (l.symptoms || []).map(s => {
+      const def = SYMPTOMS.find(x => x.id === s.id);
+      const dur = meta.durations.find(d => d.id === s.durationId);
+      return def ? `${def.label} (${dur ? dur.label : s.durationId})` : s.id;
+    });
+    return `
+      <div class="log-entry">
+        <div class="date">${fmtDate(l.date)} — ${urgencyLabel(l.urgency)}</div>
+        ${symptomLabels.length ? `<ul>${symptomLabels.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p class="muted">No symptoms logged.</p>'}
+        ${l.notes ? `<p><em>Note: ${l.notes}</em></p>` : ''}
+      </div>`;
+  }).join('');
+}
+init();
+</script>
+</body>
+</html>

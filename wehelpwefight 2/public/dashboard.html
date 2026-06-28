@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dashboard — We help. We fight. We win.</title>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<nav class="nav">
+  <a class="brand" href="/dashboard.html">We help. We fight. We win.</a>
+  <span class="links">
+    <a href="/dashboard.html">Log &amp; History</a>
+    <a href="/summary.html">Doctor summary</a>
+    <a href="/resources.html">Resources</a>
+    <a href="#" id="logout-link">Log out</a>
+  </span>
+</nav>
+
+<div class="container">
+  <div class="disclaimer">
+    <strong>Not a diagnosis.</strong> The flags below reflect known "when to see a doctor" guidance for cancer, migraine, diabetes, and blood pressure patterns — they are not a probability of having any condition and don't replace medical evaluation, screening, or testing. <strong>Free for everyone, no premium tier.</strong>
+  </div>
+
+  <div id="trend-banner"></div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Today's check-in, <span id="user-name"></span></h2>
+    <p class="muted">Select anything you're experiencing today and how long it's been going on. It's fine to leave most blank — only log what's actually present. Categories are collapsed by default; tap one to open it.</p>
+    <form id="log-form">
+      <div id="symptom-groups"></div>
+      <label for="notes">Anything else worth noting? (optional)</label>
+      <textarea id="notes" placeholder="Free text — context, what you ate, stress, sleep, anything that feels relevant..."></textarea>
+      <button class="btn" type="submit">Save today's check-in</button>
+      <div class="error-msg" id="log-error"></div>
+    </form>
+  </div>
+
+  <div id="result-banner"></div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Log a reading (blood pressure / blood sugar)</h2>
+    <p class="muted">Optional — only useful if you have a BP cuff or glucose meter at home. We compare your number against standard public reference ranges (AHA / ADA), not a personal target — if your doctor has given you different targets, follow those.</p>
+
+    <div style="display:flex; gap:24px; flex-wrap:wrap;">
+      <form id="bp-form" style="flex:1; min-width:240px;">
+        <label>Blood pressure</label>
+        <div style="display:flex; gap:8px;">
+          <input type="number" id="bp-systolic" placeholder="Systolic (e.g. 120)" required style="width:50%" />
+          <input type="number" id="bp-diastolic" placeholder="Diastolic (e.g. 80)" required style="width:50%" />
+        </div>
+        <button class="btn secondary" type="submit">Save BP reading</button>
+      </form>
+
+      <form id="glucose-form" style="flex:1; min-width:240px;">
+        <label>Blood glucose (mg/dL)</label>
+        <input type="number" id="glucose-value" placeholder="e.g. 95" required />
+        <label for="glucose-context">When was it measured?</label>
+        <select id="glucose-context">
+          <option value="fasting">Fasting (no food 8+ hrs)</option>
+          <option value="post_meal">~2 hours after a meal</option>
+          <option value="random">Random / not sure</option>
+        </select>
+        <button class="btn secondary" type="submit">Save glucose reading</button>
+      </form>
+    </div>
+    <div id="vitals-result"></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Recent history</h2>
+    <div id="history"></div>
+  </div>
+</div>
+
+<footer>We help. We fight. We win. &middot; Free for everyone, no premium tier &middot; Created by Ishan &middot; Always consult a licensed medical professional about any health concern.</footer>
+
+<script src="/app.js"></script>
+<script>
+let SYMPTOMS = [];
+let DURATIONS = [];
+let CATEGORY_LABELS = {};
+
+function renderTrendBanner(trend) {
+  const el = document.getElementById('trend-banner');
+  if (!trend || trend.urgency === 'none') { el.innerHTML = ''; return; }
+  const cls = trend.urgency;
+  el.innerHTML = `
+    <div class="flag-banner ${cls}">
+      <h3>Trend over your recent logs: ${urgencyLabel(trend.urgency)}</h3>
+      <ul>${trend.reasons.map(r => `<li>${r}</li>`).join('')}</ul>
+    </div>`;
+}
+
+function renderResultBanner(entry) {
+  const el = document.getElementById('result-banner');
+  if (!entry) { el.innerHTML = ''; return; }
+  const cls = entry.urgency;
+  const reasonsHtml = entry.reasons.length
+    ? `<ul>${entry.reasons.map(r => `<li>${r}</li>`).join('')}</ul>`
+    : '<p class="muted">No specific symptoms flagged for today.</p>';
+  el.innerHTML = `
+    <div class="flag-banner ${cls}">
+      <h3>Today's check-in result: ${urgencyLabel(entry.urgency)}</h3>
+      ${reasonsHtml}
+    </div>`;
+}
+
+function renderVitalsResult(reading) {
+  const el = document.getElementById('vitals-result');
+  const cls = reading.urgency;
+  const reasonsHtml = reading.reasons.length
+    ? `<ul>${reading.reasons.map(r => `<li>${r}</li>`).join('')}</ul>`
+    : '';
+  const valueText = reading.type === 'bp'
+    ? `${reading.systolic}/${reading.diastolic} mmHg`
+    : `${reading.value} mg/dL (${reading.context.replace('_', ' ')})`;
+  el.innerHTML = `
+    <div class="flag-banner ${cls}">
+      <h3>${valueText} — ${reading.classificationLabel}</h3>
+      ${reasonsHtml}
+    </div>`;
+}
+
+function buildSymptomForm() {
+  const groups = {};
+  SYMPTOMS.forEach(s => { (groups[s.category] = groups[s.category] || []).push(s); });
+  const container = document.getElementById('symptom-groups');
+  container.innerHTML = Object.entries(groups).map(([cat, list]) => `
+    <details class="symptom-group">
+      <summary>${CATEGORY_LABELS[cat] || cat}</summary>
+      ${list.map(s => `
+        <div class="symptom-row">
+          <label for="sym-${s.id}">${s.label} ${s.redFlag ? '<span class="redflag-tag">always worth checking</span>' : ''}</label>
+          <select id="sym-${s.id}" data-id="${s.id}">
+            <option value="none">Not present</option>
+            ${DURATIONS.map(d => `<option value="${d.id}">${d.label}</option>`).join('')}
+          </select>
+        </div>
+      `).join('')}
+    </details>
+  `).join('');
+}
+
+function renderHistory(logs, readings) {
+  const el = document.getElementById('history');
+  const items = [
+    ...logs.map(l => ({ kind: 'log', date: l.date, data: l })),
+    ...readings.map(r => ({ kind: 'vital', date: r.date, data: r })),
+  ].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  if (!items.length) { el.innerHTML = '<p class="muted">No check-ins yet — your history will build up as you log.</p>'; return; }
+
+  el.innerHTML = items.slice(0, 40).map(item => {
+    if (item.kind === 'vital') {
+      const r = item.data;
+      const valueText = r.type === 'bp' ? `${r.systolic}/${r.diastolic} mmHg` : `${r.value} mg/dL (${r.context.replace('_', ' ')})`;
+      return `
+        <div class="log-entry">
+          <div class="date">${fmtDate(r.date)} — <span class="pill">${valueText}</span> — <span class="pill">${r.classificationLabel}</span></div>
+        </div>`;
+    }
+    const l = item.data;
+    const symptomLabels = (l.symptoms || []).map(s => {
+      const def = SYMPTOMS.find(x => x.id === s.id);
+      return def ? def.label : s.id;
+    });
+    return `
+      <div class="log-entry">
+        <div class="date">${fmtDate(l.date)} — <span class="pill">${urgencyLabel(l.urgency)}</span></div>
+        ${symptomLabels.length ? `<div class="tags">${symptomLabels.map(x => `<span class="pill">${x}</span>`).join('')}</div>` : '<div class="tags muted">No symptoms logged</div>'}
+        ${l.notes ? `<div class="muted" style="margin-top:6px">"${l.notes}"</div>` : ''}
+      </div>`;
+  }).join('');
+}
+
+async function refreshHistory() {
+  const { logs } = await api('/api/logs');
+  const { readings } = await api('/api/vitals');
+  renderHistory(logs, readings);
+}
+
+async function init() {
+  const user = await requireAuthOrRedirect();
+  if (!user) return;
+  document.getElementById('user-name').textContent = user.name;
+  document.getElementById('logout-link').addEventListener('click', (e) => { e.preventDefault(); logout(); });
+
+  const meta = await api('/api/symptoms');
+  SYMPTOMS = meta.symptoms; DURATIONS = meta.durations; CATEGORY_LABELS = meta.categoryLabels;
+  buildSymptomForm();
+
+  await refreshHistory();
+
+  const { trend } = await api('/api/trend');
+  renderTrendBanner(trend);
+
+  document.getElementById('log-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('log-error');
+    errEl.textContent = '';
+    const symptoms = [];
+    SYMPTOMS.forEach(s => {
+      const val = document.getElementById(`sym-${s.id}`).value;
+      if (val !== 'none') symptoms.push({ id: s.id, durationId: val });
+    });
+    const notes = document.getElementById('notes').value;
+    try {
+      const { entry, trend } = await api('/api/logs', { method: 'POST', body: { symptoms, notes } });
+      renderResultBanner(entry);
+      renderTrendBanner(trend);
+      await refreshHistory();
+      document.getElementById('log-form').reset();
+      window.scrollTo({ top: document.getElementById('result-banner').offsetTop - 20, behavior: 'smooth' });
+    } catch (err) {
+      errEl.textContent = err.message;
+    }
+  });
+
+  document.getElementById('bp-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const systolic = document.getElementById('bp-systolic').value;
+    const diastolic = document.getElementById('bp-diastolic').value;
+    const { reading } = await api('/api/vitals', { method: 'POST', body: { type: 'bp', systolic, diastolic } });
+    renderVitalsResult(reading);
+    await refreshHistory();
+    document.getElementById('bp-form').reset();
+  });
+
+  document.getElementById('glucose-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const value = document.getElementById('glucose-value').value;
+    const context = document.getElementById('glucose-context').value;
+    const { reading } = await api('/api/vitals', { method: 'POST', body: { type: 'glucose', value, context } });
+    renderVitalsResult(reading);
+    await refreshHistory();
+    document.getElementById('glucose-form').reset();
+  });
+}
+init();
+</script>
+</body>
+</html>
